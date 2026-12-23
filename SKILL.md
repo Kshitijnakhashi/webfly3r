@@ -34,6 +34,14 @@ All helper scripts live in `./scripts/` relative to this `SKILL.md` directory
 In PowerShell commands below, set `$wf` to the `scripts/` folder next to this
 `SKILL.md` (default: `$wf = "$env:USERPROFILE\.gemini\config\skills\webfly3r\scripts"`).
 
+### Local `.env` Configuration
+Both `screen_control.ps1` and `image_ocr.ps1` automatically load defaults from
+`./.env` (copied from `./.env_example`) if present—covering preferred/fallback
+browser (`WEBFLY3R_PREFERRED_BROWSER`, `WEBFLY3R_FALLBACK_BROWSER`,
+`WEBFLY3R_BROWSER_PATH`), VM timing delays, grid step, crop size, OCR language,
+and temp output paths. Explicit CLI flags always override `.env` values. `.env`
+is gitignored; only `.env_example` is committed to Git.
+
 ## Browser Preference Rule (ALWAYS FOLLOW)
 
 When opening a website or performing browser-based tasks:

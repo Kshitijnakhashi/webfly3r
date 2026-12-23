@@ -34,6 +34,18 @@ Or clone anywhere and register its parent folder in `~/.gemini/config/skills.jso
 
 Then start a new `agy` session and invoke `/webfly3r` (or prompt naturally).
 
+## Configuration (`.env`)
+
+Copy `.env_example` to `.env` in the skill root to customize defaults (preferred browser, VM delays, grid spacing, OCR language, temp directories) without editing any scripts:
+
+```powershell
+cd "$env:USERPROFILE\.gemini\config\skills\webfly3r"
+Copy-Item .env_example .env
+```
+
+* Explicit CLI flags always override `.env` values.
+* `.env` is listed in `.gitignore` so local settings stay private and are never committed to Git.
+
 ## Requirements
 
 - Windows 10/11 (PowerShell 5.1+, built-in WinRT OCR & .NET UI Automation)

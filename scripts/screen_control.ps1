@@ -71,6 +71,60 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+$script:WfEnv = @{}
+$script:EnvFilePath = Join-Path (Split-Path -Path $PSScriptRoot -Parent) ".env"
+if (Test-Path -LiteralPath $script:EnvFilePath) {
+    foreach ($rawLine in (Get-Content -LiteralPath $script:EnvFilePath -ErrorAction SilentlyContinue)) {
+        $line = $rawLine.Trim()
+        if ([string]::IsNullOrWhiteSpace($line) -or $line.StartsWith("#")) { continue }
+        if ($line -match '^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$') {
+            $k = $Matches[1].Trim()
+            $v = $Matches[2].Trim()
+            if (($v.StartsWith('"') -and $v.EndsWith('"') -and $v.Length -ge 2) -or ($v.StartsWith("'") -and $v.EndsWith("'") -and $v.Length -ge 2)) {
+                $v = $v.Substring(1, $v.Length - 2)
+            }
+            $script:WfEnv[$k] = $v
+        }
+    }
+}
+
+function Get-WfEnv([string]$key, [string]$defaultVal = "") {
+    if ($script:WfEnv.ContainsKey($key) -and -not [string]::IsNullOrWhiteSpace($script:WfEnv[$key])) {
+        return $script:WfEnv[$key]
+    }
+    $procVal = [Environment]::GetEnvironmentVariable($key)
+    if (-not [string]::IsNullOrWhiteSpace($procVal)) { return $procVal }
+    return $defaultVal
+}
+
+if (-not $PSBoundParameters.ContainsKey("DelayMs")) {
+    $v = Get-WfEnv "WEBFLY3R_DEFAULT_DELAY_MS"; if ($v -match '^\d+$') { $DelayMs = [int]$v }
+}
+if (-not $PSBoundParameters.ContainsKey("PreClickDelayMs")) {
+    $v = Get-WfEnv "WEBFLY3R_PRE_CLICK_DELAY_MS"; if ($v -match '^\d+$') { $PreClickDelayMs = [int]$v }
+}
+if (-not $PSBoundParameters.ContainsKey("TimeoutSec")) {
+    $v = Get-WfEnv "WEBFLY3R_WAIT_TIMEOUT_SEC"; if ($v -match '^\d+$') { $TimeoutSec = [int]$v }
+}
+if (-not $PSBoundParameters.ContainsKey("PollMs")) {
+    $v = Get-WfEnv "WEBFLY3R_POLL_MS"; if ($v -match '^\d+$') { $PollMs = [int]$v }
+}
+if (-not $PSBoundParameters.ContainsKey("GridStep")) {
+    $v = Get-WfEnv "WEBFLY3R_GRID_STEP"; if ($v -match '^\d+$') { $GridStep = [int]$v }
+}
+if (-not $PSBoundParameters.ContainsKey("CropSize")) {
+    $v = Get-WfEnv "WEBFLY3R_CROP_SIZE"; if ($v -match '^\d+$') { $CropSize = [int]$v }
+}
+if (-not $PSBoundParameters.ContainsKey("DiffTolerance")) {
+    $v = Get-WfEnv "WEBFLY3R_DIFF_TOLERANCE"; if ($v -match '^\d+$') { $DiffTolerance = [int]$v }
+}
+if (-not $PSBoundParameters.ContainsKey("Language")) {
+    $v = Get-WfEnv "WEBFLY3R_OCR_LANGUAGE"; if (-not [string]::IsNullOrWhiteSpace($v)) { $Language = $v }
+}
+if (-not $PSBoundParameters.ContainsKey("OutDir")) {
+    $v = Get-WfEnv "WEBFLY3R_OUT_DIR"; if (-not [string]::IsNullOrWhiteSpace($v)) { $OutDir = $v }
+}
+
 if ([string]::IsNullOrWhiteSpace($OutDir)) {
     $OutDir = Join-Path $env:TEMP "agy-webfly3r"
 }
@@ -1086,35 +1140,57 @@ function Find-OcrMatchesInBitmap {
     return @($matches | Sort-Object { $_.centerY }, { $_.centerX })
 }
 
-function Resolve-PreferredWindowsBrowser {
-    $chromeCandidates = @(
-        (Join-Path $env:ProgramFiles "Google\Chrome\Application\chrome.exe"),
-        (Join-Path ${env:ProgramFiles(x86)} "Google\Chrome\Application\chrome.exe"),
-        (Join-Path $env:LOCALAPPDATA "Google\Chrome\Application\chrome.exe")
-    )
-    foreach ($c in $chromeCandidates) {
-        if (-not [string]::IsNullOrWhiteSpace($c) -and (Test-Path -LiteralPath $c)) {
-            return [PSCustomObject]@{ name = "Google Chrome"; exe = $c; windowHint = "Google Chrome" }
+function Resolve-BrowserByName([string]$browserKey) {
+    $k = ($browserKey + "").Trim().ToLowerInvariant()
+    if ($k -eq "chrome" -or $k -eq "google-chrome") {
+        $chromeCandidates = @(
+            (Join-Path $env:ProgramFiles "Google\Chrome\Application\chrome.exe"),
+            (Join-Path ${env:ProgramFiles(x86)} "Google\Chrome\Application\chrome.exe"),
+            (Join-Path $env:LOCALAPPDATA "Google\Chrome\Application\chrome.exe")
+        )
+        foreach ($c in $chromeCandidates) {
+            if (-not [string]::IsNullOrWhiteSpace($c) -and (Test-Path -LiteralPath $c)) {
+                return [PSCustomObject]@{ name = "Google Chrome"; exe = $c; windowHint = "Google Chrome" }
+            }
+        }
+        $cmdChrome = Get-Command chrome.exe -ErrorAction SilentlyContinue
+        if ($null -ne $cmdChrome) {
+            return [PSCustomObject]@{ name = "Google Chrome"; exe = $cmdChrome.Source; windowHint = "Google Chrome" }
         }
     }
-    $cmdChrome = Get-Command chrome.exe -ErrorAction SilentlyContinue
-    if ($null -ne $cmdChrome) {
-        return [PSCustomObject]@{ name = "Google Chrome"; exe = $cmdChrome.Source; windowHint = "Google Chrome" }
+    elseif ($k -eq "edge" -or $k -eq "msedge") {
+        $edgeCandidates = @(
+            (Join-Path ${env:ProgramFiles(x86)} "Microsoft\Edge\Application\msedge.exe"),
+            (Join-Path $env:ProgramFiles "Microsoft\Edge\Application\msedge.exe"),
+            (Join-Path $env:LOCALAPPDATA "Microsoft\Edge\Application\msedge.exe")
+        )
+        foreach ($e in $edgeCandidates) {
+            if (-not [string]::IsNullOrWhiteSpace($e) -and (Test-Path -LiteralPath $e)) {
+                return [PSCustomObject]@{ name = "Microsoft Edge"; exe = $e; windowHint = "Edge" }
+            }
+        }
+        $cmdEdge = Get-Command msedge.exe -ErrorAction SilentlyContinue
+        if ($null -ne $cmdEdge) {
+            return [PSCustomObject]@{ name = "Microsoft Edge"; exe = $cmdEdge.Source; windowHint = "Edge" }
+        }
+    }
+    return $null
+}
+
+function Resolve-PreferredWindowsBrowser {
+    $customExe = Get-WfEnv "WEBFLY3R_BROWSER_PATH"
+    if (-not [string]::IsNullOrWhiteSpace($customExe) -and (Test-Path -LiteralPath $customExe)) {
+        $hint = [System.IO.Path]::GetFileNameWithoutExtension($customExe)
+        return [PSCustomObject]@{ name = "Custom ($hint)"; exe = $customExe; windowHint = $hint }
     }
 
-    $edgeCandidates = @(
-        (Join-Path ${env:ProgramFiles(x86)} "Microsoft\Edge\Application\msedge.exe"),
-        (Join-Path $env:ProgramFiles "Microsoft\Edge\Application\msedge.exe"),
-        (Join-Path $env:LOCALAPPDATA "Microsoft\Edge\Application\msedge.exe")
-    )
-    foreach ($e in $edgeCandidates) {
-        if (-not [string]::IsNullOrWhiteSpace($e) -and (Test-Path -LiteralPath $e)) {
-            return [PSCustomObject]@{ name = "Microsoft Edge"; exe = $e; windowHint = "Edge" }
-        }
-    }
-    $cmdEdge = Get-Command msedge.exe -ErrorAction SilentlyContinue
-    if ($null -ne $cmdEdge) {
-        return [PSCustomObject]@{ name = "Microsoft Edge"; exe = $cmdEdge.Source; windowHint = "Edge" }
+    $pref = Get-WfEnv "WEBFLY3R_PREFERRED_BROWSER" "chrome"
+    $fallback = Get-WfEnv "WEBFLY3R_FALLBACK_BROWSER" "edge"
+
+    foreach ($b in @($pref, $fallback, "chrome", "edge")) {
+        if ($b -eq "default") { break }
+        $resolved = Resolve-BrowserByName -browserKey $b
+        if ($null -ne $resolved) { return $resolved }
     }
 
     return [PSCustomObject]@{ name = "System Default"; exe = $null; windowHint = "" }
