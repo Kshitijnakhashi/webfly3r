@@ -42,7 +42,7 @@ All helper scripts live in `./scripts/` relative to the directory containing
 this `SKILL.md`:
 
 * `./scripts/doctor.ps1` — Non-invasive compatibility report (PowerShell,
-  WinRT OCR languages, Python/Pillow, `.env` presence; does not inspect screen).
+  WinRT OCR languages, and Python/Pillow; does not inspect screen).
 * `./scripts/screen_control.ps1` — Screen capture, OCR text-finder, smart wait,
   UI Automation tree, hover, click, drag, scroll, keys/paste, visual diff,
   window controls, browser launcher, and path extraction.
@@ -67,14 +67,6 @@ powershell.exe -NoProfile -STA -File "$wf\doctor.ps1"
 Read [references/windows-cli.md](references/windows-cli.md) for task-isolated
 scratch directories (`$screenDir` / `$ocrDir`), full flag details, and JSON
 output schemas.
-
-### Local `.env` Configuration
-Both `screen_control.ps1` and `image_ocr.ps1` automatically load defaults from
-`./.env` in the skill root (copied from `./.env_example`) if present—covering
-preferred/fallback browser (`WEBFLY3R_PREFERRED_BROWSER`,
-`WEBFLY3R_FALLBACK_BROWSER`, `WEBFLY3R_BROWSER_PATH`), VM timing delays, grid
-step, crop size, OCR language, and temp output paths. Explicit CLI flags always
-override `.env` values. `.env` is gitignored; never put secrets in it.
 
 ## Browser Preference Rule
 

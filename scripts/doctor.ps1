@@ -24,7 +24,6 @@ $runtime = [ordered]@{
     pillowAvailable = $pillow
     skillRoot = (Split-Path -Path $PSScriptRoot -Parent)
     scriptsDir = $PSScriptRoot
-    envFilePresent = (Test-Path -LiteralPath (Join-Path (Split-Path -Path $PSScriptRoot -Parent) '.env'))
 }
 if ($windows -and $PSVersionTable.PSEdition -eq 'Desktop') {
     try {

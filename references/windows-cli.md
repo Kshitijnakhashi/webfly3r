@@ -15,7 +15,7 @@ $screenDir = Join-Path (Join-Path $env:TEMP 'webfly3r-screen') $taskId
 $ocrDir = Join-Path (Join-Path $env:TEMP 'webfly3r-ocr') $taskId
 ```
 
-`doctor.ps1` reports compatibility only; an interactive-session flag does not prove desktop access. A local `.env` in the skill root (next to `SKILL.md`) can be copied from `.env_example`; explicitly supplied flags always take precedence. Do not put secrets in `.env`.
+`doctor.ps1` reports compatibility only; an interactive-session flag does not prove desktop access. Explicit CLI flags control runtime options (optional `WEBFLY3R_*` environment variables are also supported as defaults).
 
 ## Inspect and locate
 

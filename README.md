@@ -9,7 +9,6 @@ webfly3r/
 ├── SKILL.md                    # Unified skill instructions (Antigravity + Codex)
 ├── README.md                   # Setup and usage overview
 ├── LICENSE
-├── .env_example                # Local configuration template (copy to .env)
 ├── .gitignore
 ├── agents/
 │   └── openai.yaml             # Codex skill UI metadata
@@ -25,7 +24,7 @@ webfly3r/
 
 ## Features
 
-- **Environment Diagnostics (`doctor.ps1`):** Non-invasively checks Windows PowerShell, WinRT OCR languages, Python/Pillow availability, and `.env` presence without touching the desktop.
+- **Environment Diagnostics (`doctor.ps1`):** Non-invasively checks Windows PowerShell, WinRT OCR languages, and Python/Pillow availability without touching the desktop.
 - **Browser-Priority Launcher (`-Mode open-url`):** Validates HTTP/HTTPS URLs, opens **Google Chrome** first (falling back to **Microsoft Edge** on Windows or **Safari** on macOS), and focuses the browser window.
 - **Screen & VM Reading (`screen_control.ps1`):** Lists monitors and visible windows (including VMware / VirtualBox / Hyper-V / RDP) and captures DPI-aware screenshots with an optional absolute pixel coordinate grid.
 - **OCR Text Finder (`-Mode find-text`):** Uses Windows built-in WinRT OCR to return exact `(centerX, centerY)` pixel coordinates of visible words or phrases on screen or inside a VM.
@@ -68,17 +67,6 @@ git clone https://github.com/Kshitijnakhashi/webfly3r.git "$env:USERPROFILE\.cod
 ```
 
 Then start a new session and invoke `/webfly3r` (Antigravity) or `$webfly3r` (Codex).
-
-## Configuration (`.env`)
-
-Copy `.env_example` to `.env` in the `webfly3r` skill root (next to `SKILL.md`) to customize defaults (preferred browser, VM delays, grid spacing, OCR language, temp directories) without editing any scripts:
-
-```powershell
-Copy-Item .env_example .env
-```
-
-* Explicit CLI flags always override `.env` values.
-* `.env` is listed in `.gitignore` so local settings stay private and are never committed to Git. Never store secrets in `.env`.
 
 ## Verify Setup
 

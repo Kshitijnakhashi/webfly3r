@@ -73,27 +73,7 @@ $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "runtime.ps1")
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { }
 
-$script:WfEnv = @{}
-$script:EnvFilePath = Join-Path (Split-Path -Path $PSScriptRoot -Parent) ".env"
-if (Test-Path -LiteralPath $script:EnvFilePath) {
-    foreach ($rawLine in (Get-Content -LiteralPath $script:EnvFilePath -ErrorAction SilentlyContinue)) {
-        $line = $rawLine.Trim()
-        if ([string]::IsNullOrWhiteSpace($line) -or $line.StartsWith("#")) { continue }
-        if ($line -match '^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$') {
-            $k = $Matches[1].Trim()
-            $v = $Matches[2].Trim()
-            if (($v.StartsWith('"') -and $v.EndsWith('"') -and $v.Length -ge 2) -or ($v.StartsWith("'") -and $v.EndsWith("'") -and $v.Length -ge 2)) {
-                $v = $v.Substring(1, $v.Length - 2)
-            }
-            $script:WfEnv[$k] = $v
-        }
-    }
-}
-
 function Get-WfEnv([string]$key, [string]$defaultVal = "") {
-    if ($script:WfEnv.ContainsKey($key) -and -not [string]::IsNullOrWhiteSpace($script:WfEnv[$key])) {
-        return $script:WfEnv[$key]
-    }
     $procVal = [Environment]::GetEnvironmentVariable($key)
     if (-not [string]::IsNullOrWhiteSpace($procVal)) { return $procVal }
     return $defaultVal
