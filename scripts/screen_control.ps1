@@ -1,6 +1,9 @@
 param(
-    [ValidateSet("info", "capture", "hover", "click", "drag", "scroll", "keys", "window", "get-path", "find-text", "wait", "ui-tree", "clean")]
+    [ValidateSet("info", "capture", "hover", "click", "drag", "scroll", "keys", "window", "get-path", "find-text", "wait", "ui-tree", "open-url", "clean")]
     [string]$Mode = "capture",
+
+    [string]$Url = "",
+    [switch]$FocusWindow,
 
     [ValidateSet("auto", "explorer", "ctrl-l", "visual")]
     [string]$PathMethod = "auto",
@@ -227,6 +230,57 @@ public static class WebFly3rNativeV2
 
     [DllImport("user32.dll")]
     public static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool BringWindowToTop(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+
+    [DllImport("user32.dll")]
+    private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+
+    public static bool ForceForegroundWindow(IntPtr hWnd)
+    {
+        if (hWnd == IntPtr.Zero) return false;
+        if (IsIconic(hWnd)) ShowWindow(hWnd, 9);
+
+        IntPtr fg = GetForegroundWindow();
+        if (fg == hWnd) return true;
+
+        uint fgPid, targetPid;
+        uint fgThread = fg != IntPtr.Zero ? GetWindowThreadProcessId(fg, out fgPid) : 0;
+        uint targetThread = GetWindowThreadProcessId(hWnd, out targetPid);
+        uint curThread = GetCurrentThreadId();
+
+        bool attachedFg = false;
+        bool attachedTarget = false;
+        try
+        {
+            if (fgThread != 0 && fgThread != curThread)
+                attachedFg = AttachThreadInput(curThread, fgThread, true);
+            if (targetThread != 0 && targetThread != curThread)
+                attachedTarget = AttachThreadInput(curThread, targetThread, true);
+
+            // Brief Alt key tap unlocks Windows foreground lock cleanly
+            keybd_event(VK_MENU, 0, 0, UIntPtr.Zero);
+            keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+
+            BringWindowToTop(hWnd);
+            ShowWindow(hWnd, 5);
+            SetForegroundWindow(hWnd);
+        }
+        finally
+        {
+            if (attachedTarget) AttachThreadInput(curThread, targetThread, false);
+            if (attachedFg) AttachThreadInput(curThread, fgThread, false);
+        }
+
+        return GetForegroundWindow() == hWnd;
+    }
 
     [DllImport("user32.dll")]
     public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
@@ -1032,6 +1086,40 @@ function Find-OcrMatchesInBitmap {
     return @($matches | Sort-Object { $_.centerY }, { $_.centerX })
 }
 
+function Resolve-PreferredWindowsBrowser {
+    $chromeCandidates = @(
+        (Join-Path $env:ProgramFiles "Google\Chrome\Application\chrome.exe"),
+        (Join-Path ${env:ProgramFiles(x86)} "Google\Chrome\Application\chrome.exe"),
+        (Join-Path $env:LOCALAPPDATA "Google\Chrome\Application\chrome.exe")
+    )
+    foreach ($c in $chromeCandidates) {
+        if (-not [string]::IsNullOrWhiteSpace($c) -and (Test-Path -LiteralPath $c)) {
+            return [PSCustomObject]@{ name = "Google Chrome"; exe = $c; windowHint = "Google Chrome" }
+        }
+    }
+    $cmdChrome = Get-Command chrome.exe -ErrorAction SilentlyContinue
+    if ($null -ne $cmdChrome) {
+        return [PSCustomObject]@{ name = "Google Chrome"; exe = $cmdChrome.Source; windowHint = "Google Chrome" }
+    }
+
+    $edgeCandidates = @(
+        (Join-Path ${env:ProgramFiles(x86)} "Microsoft\Edge\Application\msedge.exe"),
+        (Join-Path $env:ProgramFiles "Microsoft\Edge\Application\msedge.exe"),
+        (Join-Path $env:LOCALAPPDATA "Microsoft\Edge\Application\msedge.exe")
+    )
+    foreach ($e in $edgeCandidates) {
+        if (-not [string]::IsNullOrWhiteSpace($e) -and (Test-Path -LiteralPath $e)) {
+            return [PSCustomObject]@{ name = "Microsoft Edge"; exe = $e; windowHint = "Edge" }
+        }
+    }
+    $cmdEdge = Get-Command msedge.exe -ErrorAction SilentlyContinue
+    if ($null -ne $cmdEdge) {
+        return [PSCustomObject]@{ name = "Microsoft Edge"; exe = $cmdEdge.Source; windowHint = "Edge" }
+    }
+
+    return [PSCustomObject]@{ name = "System Default"; exe = $null; windowHint = "" }
+}
+
 function Get-OpenExplorerPaths {
     $list = @()
     try {
@@ -1130,6 +1218,41 @@ if (-not (Test-Path $OutDir)) {
     New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
 }
 
+if ($Mode -eq "open-url") {
+    if ([string]::IsNullOrWhiteSpace($Url)) {
+        throw "Mode 'open-url' requires -Url."
+    }
+    $browser = Resolve-PreferredWindowsBrowser
+    if ($null -ne $browser.exe) {
+        Start-Process -FilePath $browser.exe -ArgumentList $Url
+    }
+    else {
+        Start-Process $Url
+    }
+
+    $waitMs = if ($DelayMs -lt 1500) { 2500 } else { $DelayMs }
+    Start-Sleep -Milliseconds $waitMs
+
+    $focusedTitle = $null
+    if (-not [string]::IsNullOrWhiteSpace($browser.windowHint)) {
+        $win = Find-MatchingWindow -query $browser.windowHint -includeMin $true
+        if ($null -ne $win) {
+            [void][WebFly3rNativeV2]::ForceForegroundWindow([IntPtr]::new($win.Handle))
+            Start-Sleep -Milliseconds 300
+            $focusedTitle = $win.Title
+        }
+    }
+
+    [PSCustomObject]@{
+        mode         = "open-url"
+        url          = $Url
+        browser      = $browser.name
+        executable   = $browser.exe
+        focusedTitle = $focusedTitle
+    } | ConvertTo-Json -Depth 4
+    exit 0
+}
+
 if ($Mode -eq "window") {
     if ([string]::IsNullOrWhiteSpace($WindowTitle)) {
         throw "Mode 'window' requires -WindowTitle."
@@ -1145,23 +1268,21 @@ if ($Mode -eq "window") {
     if (-not $DryRun) {
         switch ($WindowAction) {
             "focus" {
-                if ($win.Minimized) { [void][WebFly3rNativeV2]::ShowWindow($hWnd, 9) }
-                [void][WebFly3rNativeV2]::SetForegroundWindow($hWnd)
+                [void][WebFly3rNativeV2]::ForceForegroundWindow($hWnd)
             }
             "restore" {
                 [void][WebFly3rNativeV2]::ShowWindow($hWnd, 9)
-                [void][WebFly3rNativeV2]::SetForegroundWindow($hWnd)
+                [void][WebFly3rNativeV2]::ForceForegroundWindow($hWnd)
             }
             "minimize" {
                 [void][WebFly3rNativeV2]::ShowWindow($hWnd, 6)
             }
             "maximize" {
                 [void][WebFly3rNativeV2]::ShowWindow($hWnd, 3)
-                [void][WebFly3rNativeV2]::SetForegroundWindow($hWnd)
+                [void][WebFly3rNativeV2]::ForceForegroundWindow($hWnd)
             }
             "locate-buttons" {
-                if ($win.Minimized) { [void][WebFly3rNativeV2]::ShowWindow($hWnd, 9) }
-                [void][WebFly3rNativeV2]::SetForegroundWindow($hWnd)
+                [void][WebFly3rNativeV2]::ForceForegroundWindow($hWnd)
             }
             "close" {
                 [void][WebFly3rNativeV2]::PostMessage($hWnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
@@ -1380,7 +1501,7 @@ if ($Mode -eq "find-text") {
     }
     $bmp = Capture-Bitmap -Left $capLeft -Top $capTop -Width $capWidth -Height $capHeight
     try {
-        $matches = Find-OcrMatchesInBitmap -Bitmap $bmp -CapLeft $capLeft -CapTop $capTop -SearchQuery $Query -ExactMatch:$Exact.IsPresent -LangTag $Language
+        $matches = @(Find-OcrMatchesInBitmap -Bitmap $bmp -CapLeft $capLeft -CapTop $capTop -SearchQuery $Query -ExactMatch:$Exact.IsPresent -LangTag $Language)
         $annotatedPath = $null
         if ($MarkMatches) {
             $annotatedPath = Join-Path $OutDir "find_text_${timestamp}.png"
@@ -1531,6 +1652,11 @@ if ($Mode -eq "hover") {
 if ($Mode -eq "click") {
     if ($X -eq [int]::MinValue -or $Y -eq [int]::MinValue) {
         throw "Mode 'click' requires -X and -Y coordinates."
+    }
+
+    if ($FocusWindow -and $null -ne $matchedWindow -and -not $DryRun) {
+        [void][WebFly3rNativeV2]::ForceForegroundWindow([IntPtr]::new($matchedWindow.Handle))
+        Start-Sleep -Milliseconds 250
     }
 
     $beforeBmp = if ($Diff) { Capture-Bitmap -Left $capLeft -Top $capTop -Width $capWidth -Height $capHeight } else { $null }
@@ -1890,8 +2016,7 @@ if ($Mode -eq "get-path") {
         }
         elseif ($null -ne $matchedWindow) {
             $hWnd = [IntPtr]::new($matchedWindow.Handle)
-            if ($matchedWindow.Minimized) { [void][WebFly3rNativeV2]::ShowWindow($hWnd, 9) }
-            [void][WebFly3rNativeV2]::SetForegroundWindow($hWnd)
+            [void][WebFly3rNativeV2]::ForceForegroundWindow($hWnd)
             Start-Sleep -Milliseconds 220
         }
 
@@ -1904,8 +2029,7 @@ if ($Mode -eq "get-path") {
     }
     elseif ($null -ne $matchedWindow -and -not $DryRun) {
         $hWnd = [IntPtr]::new($matchedWindow.Handle)
-        if ($matchedWindow.Minimized) { [void][WebFly3rNativeV2]::ShowWindow($hWnd, 9) }
-        [void][WebFly3rNativeV2]::SetForegroundWindow($hWnd)
+        [void][WebFly3rNativeV2]::ForceForegroundWindow($hWnd)
         Start-Sleep -Milliseconds 220
     }
 

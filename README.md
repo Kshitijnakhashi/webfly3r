@@ -4,6 +4,7 @@ All-in-one Antigravity (`agy`) skill for Windows & VM screen inspection, mouse &
 
 ## Features
 
+- **Browser-Priority Launcher (`-Mode open-url`):** Automatically opens URLs in **Google Chrome** first, falling back to **Microsoft Edge** on Windows (or **Safari** on macOS), and brings the browser window cleanly to the foreground.
 - **Screen & VM Reading (`screen_control.ps1`):** Lists monitors and visible windows (including VMware / VirtualBox / Hyper-V / RDP) and captures DPI-aware screenshots with an optional absolute pixel coordinate grid.
 - **OCR Text Finder (`-Mode find-text`):** Uses Windows built-in WinRT OCR to return exact `(centerX, centerY)` pixel coordinates of visible words or phrases on screen or inside a VM.
 - **UI Automation Inspector (`-Mode ui-tree`):** Reads native Windows controls, button names, field values (with passwords automatically redacted), and bounding boxes.

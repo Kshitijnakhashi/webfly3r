@@ -34,6 +34,24 @@ All helper scripts live in `./scripts/` relative to this `SKILL.md` directory
 In PowerShell commands below, set `$wf` to the `scripts/` folder next to this
 `SKILL.md` (default: `$wf = "$env:USERPROFILE\.gemini\config\skills\webfly3r\scripts"`).
 
+## Browser Preference Rule (ALWAYS FOLLOW)
+
+When opening a website or performing browser-based tasks:
+1. **Windows:** Always use **Google Chrome** first. If Google Chrome is not
+   installed, fall back to **Microsoft Edge** (if available), then the system
+   default browser. Use `-Mode open-url` to enforce this automatically and focus
+   the browser window:
+   ```powershell
+   $wf = "$env:USERPROFILE\.gemini\config\skills\webfly3r\scripts"
+   powershell -NoProfile -ExecutionPolicy Bypass -File "$wf\screen_control.ps1" -Mode open-url -Url "https://example.com/" -DelayMs 3000
+   ```
+2. **macOS (host or macOS VM):** Always use **Google Chrome** first
+   (`open -a "Google Chrome" "<url>"`); if Google Chrome is not installed, use
+   **Safari** (`open -a "Safari" "<url>"`).
+3. **Always focus the browser window** (e.g., `-WindowTitle "Google Chrome" -FocusWindow`)
+   before running `find-text`, `wait`, `hover`, or `click` so the agent does not
+   accidentally read or click the terminal window instead of the browser.
+
 ---
 
 ## Part 1: Finding & Inspecting Elements (`screen_control.ps1`)
