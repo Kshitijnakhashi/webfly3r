@@ -22,7 +22,9 @@ $runtime = [ordered]@{
     ocrLanguages = @()
     pythonAvailable = ($null -ne $python)
     pillowAvailable = $pillow
-    skillRoot = $PSScriptRoot
+    skillRoot = (Split-Path -Path $PSScriptRoot -Parent)
+    scriptsDir = $PSScriptRoot
+    envFilePresent = (Test-Path -LiteralPath (Join-Path (Split-Path -Path $PSScriptRoot -Parent) '.env'))
 }
 if ($windows -and $PSVersionTable.PSEdition -eq 'Desktop') {
     try {

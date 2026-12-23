@@ -1,6 +1,6 @@
-# Shared runtime helpers for the Codex distribution (Windows PowerShell 5.1+).
+# Shared runtime helpers for WebFly3r (Windows PowerShell 5.1+).
 function Get-WfDefaultOutputDir([string]$Kind) {
-    Join-Path ([IO.Path]::GetTempPath()) "codex-webfly3r-$Kind"
+    Join-Path ([IO.Path]::GetTempPath()) "webfly3r-$Kind"
 }
 
 function Assert-WfChildPath([string]$Path, [string]$Root, [switch]$AllowRoot) {

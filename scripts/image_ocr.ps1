@@ -1,4 +1,4 @@
-param(
+﻿param(
     [ValidateSet("ocr", "list", "prepare", "clean")]
     [string]$Mode = "ocr",
 
@@ -20,6 +20,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "runtime.ps1")
+try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { }
 
 $script:WfEnv = @{}
 $script:EnvFilePath = Join-Path (Split-Path -Path $PSScriptRoot -Parent) ".env"
@@ -51,18 +53,11 @@ $SupportedExtensions = @(".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tif
 $PillowHelper = Join-Path $PSScriptRoot "pillow_helper.py"
 
 if ([string]::IsNullOrWhiteSpace($OutDir)) {
-    $OutDir = Join-Path $env:TEMP "agy-webfly3r-ocr"
+    $OutDir = Get-WfDefaultOutputDir "ocr"
 }
 
 if ($Mode -eq "clean") {
-    $removed = 0
-    if (Test-Path $OutDir) {
-        $files = Get-ChildItem -Path $OutDir -File -ErrorAction SilentlyContinue
-        foreach ($f in $files) {
-            Remove-Item -Path $f.FullName -Force -ErrorAction SilentlyContinue
-            $removed++
-        }
-    }
+    $removed = Clear-WfGeneratedImages -Path $OutDir -Root (Get-WfDefaultOutputDir "ocr") -Pattern '(_prepared|_tile\d+)\.png$' -AllowRoot
     [PSCustomObject]@{
         mode    = "clean"
         outDir  = $OutDir
@@ -266,7 +261,8 @@ try {
 
         $filesToScan = @($img.FullName)
         if ($needsPreprocess) {
-            $tmpSubDir = Join-Path $OutDir ("tmp_" + [Guid]::NewGuid().ToString("N").Substring(0, 8))
+            $tmpSubDir = Join-Path $OutDir ("tmp_" + [Guid]::NewGuid().ToString("N"))
+            $tempFilesToRemove += $tmpSubDir
             $tiles = Invoke-PillowPrepare `
                 -InputPath $img.FullName `
                 -OutputDir $tmpSubDir `
@@ -275,7 +271,6 @@ try {
                 -MaxTileHeight $TileHeight `
                 -OverlapPx $TileOverlap
             $filesToScan = @($tiles | ForEach-Object { $_.path })
-            $tempFilesToRemove += $tmpSubDir
         }
 
         $allLines = @()
@@ -290,7 +285,8 @@ try {
                 }
                 catch {
                     if (-not $needsPreprocess) {
-                        $tmpSubDir = Join-Path $OutDir ("tmp_" + [Guid]::NewGuid().ToString("N").Substring(0, 8))
+                        $tmpSubDir = Join-Path $OutDir ("tmp_" + [Guid]::NewGuid().ToString("N"))
+                        $tempFilesToRemove += $tmpSubDir
                         $tiles = Invoke-PillowPrepare `
                             -InputPath $scanPath `
                             -OutputDir $tmpSubDir `
@@ -298,7 +294,6 @@ try {
                             -DoEnhance:$Enhance.IsPresent `
                             -MaxTileHeight 0 `
                             -OverlapPx 0
-                        $tempFilesToRemove += $tmpSubDir
                         $ocrOut = Invoke-WinRtOcrOnFile -filePath $tiles[0].path
                     }
                     else {
@@ -330,8 +325,12 @@ try {
 }
 finally {
     foreach ($dir in $tempFilesToRemove) {
-        if (Test-Path $dir) {
-            Remove-Item -Path $dir -Recurse -Force -ErrorAction SilentlyContinue
+        if (Test-Path -LiteralPath $dir -PathType Container) {
+            # Only remove generated tiles from the exact per-image folder.
+            $null = Clear-WfGeneratedImages -Path $dir -Root $OutDir -Pattern '(_prepared|_tile\d+)\.png$'
+            if (@(Get-ChildItem -LiteralPath $dir -Force).Count -eq 0) {
+                Remove-Item -LiteralPath $dir -Force -ErrorAction Stop
+            }
         }
     }
 }

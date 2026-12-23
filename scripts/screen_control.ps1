@@ -1,4 +1,4 @@
-param(
+﻿param(
     [ValidateSet("info", "capture", "hover", "click", "drag", "scroll", "keys", "window", "get-path", "find-text", "wait", "ui-tree", "open-url", "clean")]
     [string]$Mode = "capture",
 
@@ -70,6 +70,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "runtime.ps1")
+try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { }
 
 $script:WfEnv = @{}
 $script:EnvFilePath = Join-Path (Split-Path -Path $PSScriptRoot -Parent) ".env"
@@ -126,18 +128,11 @@ if (-not $PSBoundParameters.ContainsKey("OutDir")) {
 }
 
 if ([string]::IsNullOrWhiteSpace($OutDir)) {
-    $OutDir = Join-Path $env:TEMP "agy-webfly3r"
+    $OutDir = Get-WfDefaultOutputDir "screen"
 }
 
 if ($Mode -eq "clean") {
-    $removed = 0
-    if (Test-Path $OutDir) {
-        $files = Get-ChildItem -Path $OutDir -Filter "*.png" -File -ErrorAction SilentlyContinue
-        foreach ($f in $files) {
-            Remove-Item -Path $f.FullName -Force -ErrorAction SilentlyContinue
-            $removed++
-        }
-    }
+    $removed = Clear-WfGeneratedImages -Path $OutDir -Root (Get-WfDefaultOutputDir "screen") -Pattern '^(capture|find_text|window_buttons|wait_full|hover_(full|crop|diff)|click_(full|crop|diff)|drag_(full|crop|diff)|keys_(full|crop|diff)|scroll_(full|crop|diff)|address_bar)_\d{8}_\d{6}_\d{3}\.png$|^ocr_scan_[0-9a-f]{8}\.png$' -AllowRoot
     [PSCustomObject]@{
         mode    = "clean"
         outDir  = $OutDir
@@ -1298,9 +1293,14 @@ if ($Mode -eq "open-url") {
     if ([string]::IsNullOrWhiteSpace($Url)) {
         throw "Mode 'open-url' requires -Url."
     }
+    $parsedUrl = $null
+    if (-not [Uri]::TryCreate($Url, [UriKind]::Absolute, [ref]$parsedUrl) -or $parsedUrl.Scheme -notin @("http", "https")) {
+        throw "Only absolute HTTP or HTTPS URLs are supported."
+    }
+    $Url = $parsedUrl.AbsoluteUri
     $browser = Resolve-PreferredWindowsBrowser
     if ($null -ne $browser.exe) {
-        Start-Process -FilePath $browser.exe -ArgumentList $Url
+        Start-Process -FilePath $browser.exe -ArgumentList ('"' + $Url + '"')
     }
     else {
         Start-Process $Url

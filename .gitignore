@@ -7,6 +7,10 @@
 *.jpg
 *.jpeg
 *.webp
+*.gif
+*.bmp
+*.tif
+*.tiff
 
 # Python cache
 __pycache__/
