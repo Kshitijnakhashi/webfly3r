@@ -1,0 +1,4 @@
+interface:
+  display_name: "WebFly3r"
+  short_description: "Inspect Windows and extract OCR text"
+  default_prompt: "Use $webfly3r to inspect an authorized Windows window or extract text from local images."

@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env_example
+__pycache__/
+*.py[cod]
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.bmp
+*.tif
+*.tiff
