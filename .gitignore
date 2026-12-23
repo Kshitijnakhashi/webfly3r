@@ -1,0 +1,12 @@
+# Local secrets & runtime artifacts
+.env
+.env.*
+!.env.example
+*.png
+*.jpg
+*.jpeg
+*.webp
+
+# Python cache
+__pycache__/
+*.py[cod]
